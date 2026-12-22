@@ -10,9 +10,11 @@ namespace EntropyLib.Phys2D;
 public class CollisionSystem(float gridSpacing)
 {
     // object, what layer im on, what layer i collide with
-    private readonly Dictionary<IRigidbody, (byte, byte)> bodies = [];
+    private readonly Dictionary<IRigidbody, (byte, byte)> bodies = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IRigidbody, (int, int)> position = [];
-    private readonly Dictionary<(int, int), List<IRigidbody>> grid = [];
+    private readonly Dictionary<(int, int), List<(IRigidbody body, byte layer)>> grid = [];
+
+    public int Count => bodies.Count;
 
     // hash set so no repeats 
     private HashSet<IRigidbody> pendingDeletes = [];
@@ -28,33 +30,37 @@ public class CollisionSystem(float gridSpacing)
 
         // 1. Rebuild grid
         grid.Clear();
-        foreach (var body in bodies.Keys)
+        foreach (var (body, (layer, _)) in bodies)
         {
-            GridAdd(body);
+            GridAdd(body, layer);
         }
 
         // 2. Collide!!!!!
         foreach (var body in bodies.Keys)
         {
             var (x, y) = position[body];
+            var layer = bodies[body].Item2;
+            var radius = body.Radius;
+            var pos = body.Position;
 
             // check cells +-1 on x and y bcs 2R < s
 
             foreach (var (dx, dy) in cells)
             {
                 var cell = (x + dx, y + dy);
-                if (!grid.ContainsKey(cell)) continue;
-                foreach (var collision in grid[cell])
+                // todo opt it to trygetvalue
+                if (!grid.TryGetValue(cell, out var potential)) continue;
+                foreach (var collision in potential)
                 {
-                    // check if layers match
-                    if ((bodies[body].Item2 & bodies[collision].Item1) == 0) continue;
+                    // check if layers match, this is FAST
+                    if ((layer & collision.layer) == 0) continue;
 
-                    if (Collide(body, collision))
+                    if (Collide(radius, pos, collision.body))
                     {
                         // COLLIDE
                         // throw new Exception("collide now pls!!!");
                         // Debug.WriteLine("collsion");
-                        body.OnCollision(collision);
+                        body.OnCollision(collision.body);
                     }
                 }
             }
@@ -84,25 +90,26 @@ public class CollisionSystem(float gridSpacing)
     {
         foreach (var body in pendingDeletes)
         {
-            bodies.Remove(body);
+            
             position.Remove(body);
-            grid[ToGridPos(body.Position)].Remove(body); // this relies on cells not being massive for perf, but if cells are massive the whole sys is dead
+            grid[ToGridPos(body.Position)].Remove((body, bodies[body].Item1)); // this relies on cells not being massive for perf, but if cells are massive the whole sys is dead
+            bodies.Remove(body);
         }
         pendingDeletes.Clear();
     }
 
-    private void GridAdd(IRigidbody body)
+    private void GridAdd(IRigidbody body, byte layer)
     {
         var pos = ToGridPos(body.Position);
         if (!grid.ContainsKey(pos)) grid[pos] = [];
 
-        grid[pos].Add(body);
+        grid[pos].Add((body, layer));
         position[body] = pos;
     } 
 
     private (int, int) ToGridPos(Vector2 position) => ((int)MathF.Floor(position.X / gridSpacing), (int)MathF.Floor(position.Y / gridSpacing));
 
-    private static bool Collide(IRigidbody a, IRigidbody b) => a != b && Distance2(a, b) < (a.Radius + b.Radius) * (a.Radius + b.Radius);
+    private static bool Collide(float aRad, Vector2 aPos, IRigidbody b) => Distance2(aPos, b) < (aRad + b.Radius) * (aRad + b.Radius);
 
-    private static float Distance2(IRigidbody a, IRigidbody b) => (a.Position - b.Position).LengthSquared();
+    private static float Distance2(Vector2 a, IRigidbody b) => (a - b.Position).LengthSquared();
 }

@@ -10,6 +10,7 @@ namespace EntropyLib.Graphics;
 
 public static class Shapes
 {
+    private static Texture2D circle = null;
 
     public static void DrawLine(SpriteBatch spriteBatch, Vector2 start, Vector2 end, Color color, float thickness = 2f)
     {
@@ -32,11 +33,11 @@ public static class Shapes
         );
     }
 
-    public static void DrawCircle(SpriteBatch spriteBatch, Vector2 center, float radius, Color color)
+    private static void InitCircle(SpriteBatch spriteBatch, float radius)
     {
         var diameter = (int)MathF.Ceiling(radius * 2);
 
-        var shape = new Texture2D(
+        circle = new Texture2D(
             spriteBatch.GraphicsDevice,
             diameter,
             diameter
@@ -57,21 +58,29 @@ public static class Shapes
                 int dy = y - offset;
 
                 if (dx * dx + dy * dy > radius * radius) continue;
-                
+
                 data[y * diameter + x] = Color.White;
             }
         }
 
-        shape.SetData(data);
+        circle.SetData(data);
+    }
+
+    public static void DrawCircle(SpriteBatch spriteBatch, Vector2 center, float radius, Color color)
+    {
+        if (circle is null)
+        {
+            InitCircle(spriteBatch, 1000);
+        }
 
         spriteBatch.Draw(
-            shape,
+            circle,
             center,
             null,
             color,
             0f,
-            new Vector2(diameter / 2f, diameter / 2f),
-            1f,
+            new Vector2(1000, 1000),
+            radius / 1000f,
             SpriteEffects.None,
             0f
         );
